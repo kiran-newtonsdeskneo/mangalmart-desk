@@ -1,29 +1,42 @@
 import React, { useEffect, useState } from 'react';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import {
+  Clock,
   Edit3,
+  LogOut,
   MapPin,
   Plus,
   Save,
   Settings,
+  Store,
+  UserCircle2,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import { db } from '../../firebase';
 import { useLang } from '../../i18n';
-import type { StoreSettings, UserProfile } from '../../types';
+import {
+  APP_BUILD_TAG,
+  type StoreSettings,
+  type StoreStatusOverride,
+  type UserProfile,
+} from '../../types';
 import { formatCount, formatPhone } from '../../utils/format';
 
 interface StaffSettingsTabProps {
   deliveryStaff: UserProfile[];
   storeSettings: StoreSettings;
+  userProfile: UserProfile;
+  onRequestLogout: () => void;
   onNotify: (msg: string) => void;
 }
 
 export default function StaffSettingsTab({
   deliveryStaff,
   storeSettings,
+  userProfile,
+  onRequestLogout,
   onNotify,
 }: StaffSettingsTabProps) {
   const { lang, t } = useLang();
@@ -118,6 +131,19 @@ export default function StaffSettingsTab({
     e.preventDefault();
     setSavingSettings(true);
     try {
+      const deliveryFee = Math.max(
+        0,
+        Number(form.deliveryFee ?? form.deliveryCharge ?? 0)
+      );
+      const freeDeliveryMin = Math.max(
+        0,
+        Number(form.freeDeliveryMin ?? form.freeDeliveryMinOrder ?? 0)
+      );
+      const minOrderValue = Math.max(0, Number(form.minOrderValue || 0));
+      const storeStatusOverride: StoreStatusOverride =
+        form.storeStatusOverride || 'auto';
+      const isStoreOpen = storeStatusOverride === 'closed' ? false : true;
+
       await setDoc(
         doc(db, 'settings', 'store'),
         {
@@ -125,8 +151,15 @@ export default function StaffSettingsTab({
           storeAddress: form.storeAddress.trim(),
           storeMapsUrl: form.storeMapsUrl.trim(),
           deliveryAreas: form.deliveryAreas,
-          freeDeliveryMinOrder: Number(form.freeDeliveryMinOrder || 0),
-          deliveryCharge: Number(form.deliveryCharge || 0),
+          freeDeliveryMin,
+          freeDeliveryMinOrder: freeDeliveryMin,
+          deliveryFee,
+          deliveryCharge: deliveryFee,
+          minOrderValue,
+          openingTime: form.openingTime || '08:00',
+          closingTime: form.closingTime || '21:00',
+          storeStatusOverride,
+          isStoreOpen,
           sameDayCutoffHour: Math.min(
             23,
             Math.max(0, Number(form.sameDayCutoffHour || 0))
@@ -404,58 +437,167 @@ export default function StaffSettingsTab({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div>
-              <label className="block text-xs font-semibold text-[#475569] mb-1">
-                {t('freeDeliveryMin')}
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={form.freeDeliveryMinOrder}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    freeDeliveryMinOrder: Number(e.target.value),
-                  }))
-                }
-                className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums text-slate-900 focus:border-[#0078ad] focus:outline-none"
-              />
+          {/* Delivery Settings & Store Hours Section */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-3">
+            <div className="flex items-center gap-2">
+              <Store className="h-4 w-4 text-[#0078ad]" />
+              <h3 className="text-xs md:text-sm font-bold text-slate-900">
+                {t('deliverySettingsHeading')}
+              </h3>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#475569] mb-1">
-                {t('standardDeliveryCharge')}
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={form.deliveryCharge}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    deliveryCharge: Number(e.target.value),
-                  }))
-                }
-                className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums text-slate-900 focus:border-[#0078ad] focus:outline-none"
-              />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-[#475569] mb-1">
+                  {t('standardDeliveryCharge')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.deliveryFee}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setForm((prev) => ({
+                      ...prev,
+                      deliveryFee: val,
+                      deliveryCharge: val,
+                    }));
+                  }}
+                  className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#475569] mb-1">
+                  {t('freeDeliveryMin')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.freeDeliveryMin}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setForm((prev) => ({
+                      ...prev,
+                      freeDeliveryMin: val,
+                      freeDeliveryMinOrder: val,
+                    }));
+                  }}
+                  className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#475569] mb-1">
+                  {t('minOrderValueLabel')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.minOrderValue}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      minOrderValue: Number(e.target.value),
+                    }))
+                  }
+                  className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#475569] mb-1">
+                  {t('cutoffHour')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={form.sameDayCutoffHour}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      sameDayCutoffHour: Number(e.target.value),
+                    }))
+                  }
+                  className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                />
+              </div>
             </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="flex items-center gap-1 text-xs font-semibold text-[#475569] mb-1">
+                  <Clock className="h-3.5 w-3.5 text-slate-400" />
+                  <span>{t('openingTimeLabel')}</span>
+                </label>
+                <input
+                  type="time"
+                  value={form.openingTime}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, openingTime: e.target.value }))
+                  }
+                  className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="flex items-center gap-1 text-xs font-semibold text-[#475569] mb-1">
+                  <Clock className="h-3.5 w-3.5 text-slate-400" />
+                  <span>{t('closingTimeLabel')}</span>
+                </label>
+                <input
+                  type="time"
+                  value={form.closingTime}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, closingTime: e.target.value }))
+                  }
+                  className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                />
+              </div>
+            </div>
+
             <div>
-              <label className="block text-xs font-semibold text-[#475569] mb-1">
-                {t('cutoffHour')}
+              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                {t('storeStatusOverrideLabel')}
               </label>
-              <input
-                type="number"
-                min={0}
-                max={23}
-                value={form.sameDayCutoffHour}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    sameDayCutoffHour: Number(e.target.value),
-                  }))
-                }
-                className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums text-slate-900 focus:border-[#0078ad] focus:outline-none"
-              />
+              <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-slate-200/70 p-1">
+                {(
+                  [
+                    { key: 'auto', label: t('overrideAuto') },
+                    { key: 'open', label: t('overrideOpen') },
+                    { key: 'closed', label: t('overrideClosed') },
+                  ] as const
+                ).map((opt) => {
+                  const active = form.storeStatusOverride === opt.key;
+                  const activeClasses =
+                    opt.key === 'closed'
+                      ? 'bg-[#dc2626] text-white shadow-xs'
+                      : opt.key === 'open'
+                        ? 'bg-[#15803d] text-white shadow-xs'
+                        : 'bg-white text-[#0078ad] shadow-xs';
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          storeStatusOverride: opt.key,
+                          isStoreOpen: opt.key === 'closed' ? false : true,
+                        }))
+                      }
+                      className={`min-h-[42px] md:min-h-0 md:h-8 rounded-md px-2 text-[11px] font-bold transition-colors text-center leading-tight ${
+                        active
+                          ? activeClasses
+                          : 'text-[#475569] active:text-slate-900 md:hover:text-slate-900'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -489,6 +631,48 @@ export default function StaffSettingsTab({
           </div>
         </form>
       </section>
+
+      {/* Account Section (Logout with custom in-app confirmation modal) */}
+      <section className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-3 md:p-4 space-y-3">
+        <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
+          <UserCircle2 className="h-4 w-4 text-[#0078ad]" />
+          <h2 className="text-sm md:text-base font-bold text-slate-900">
+            {t('accountSectionTitle')}
+          </h2>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-[#475569]">
+              {t('signedInAsLabel')} · {t('adminRole')}
+            </p>
+            <p className="text-sm font-bold text-slate-900 truncate">
+              {userProfile.name}
+            </p>
+            {userProfile.email && (
+              <p className="text-xs text-[#475569] truncate">
+                {userProfile.email}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onRequestLogout}
+            className="inline-flex min-h-[44px] md:min-h-0 md:h-10 items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 text-xs font-bold text-[#dc2626] active:bg-red-100 md:hover:bg-red-100 shrink-0"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>{t('signOut')}</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Visible Live Deployment Verification Marker */}
+      <div className="lg:col-span-2 flex items-center justify-center sm:justify-end px-1 pt-0.5">
+        <span className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-mono font-semibold text-slate-500">
+          Build: {APP_BUILD_TAG}
+        </span>
+      </div>
     </div>
   );
 }

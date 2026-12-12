@@ -8,8 +8,10 @@ import {
   KeyRound,
   PackageCheck,
   Phone,
+  Receipt,
   Search,
   Send,
+  Sparkles,
   XCircle,
 } from 'lucide-react';
 import { db } from '../../firebase';
@@ -29,10 +31,14 @@ import {
   formatINR,
   formatOrderId,
   formatPhone,
+  getOrderPricingBreakdown,
+  getProductDisplayName,
   getRawTel,
+  isOrderItemDeal,
   isToday,
 } from '../../utils/format';
 import ConfirmDialog from '../ConfirmDialog';
+import OrderInvoiceModal from './OrderInvoiceModal';
 import OrderPackingModal from './OrderPackingModal';
 import PickupCompleteModal from './PickupCompleteModal';
 
@@ -93,11 +99,16 @@ export default function OrdersTab({
 
   const [packingOrder, setPackingOrder] = useState<Order | null>(null);
   const [pickupOrder, setPickupOrder] = useState<Order | null>(null);
+  const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
 
   const hasExpandedPanel = Object.values(expandedOrderIds).some(Boolean);
   useBackButton(
-    hasExpandedPanel && !packingOrder && !pickupOrder && !cancelTarget,
+    hasExpandedPanel &&
+      !packingOrder &&
+      !pickupOrder &&
+      !invoiceOrder &&
+      !cancelTarget,
     () => setExpandedOrderIds({}),
     'orders-expanded-panel'
   );
@@ -362,59 +373,59 @@ export default function OrdersTab({
   };
 
   return (
-    <div className="space-y-2.5 md:space-y-4">
+    <div className="space-y-1.5 md:space-y-4">
       {/* KPI Strip: Ultra-compact 2x2 on mobile, 4-column on desktop */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-2.5 md:p-4">
-          <p className="text-[11px] md:text-xs font-medium text-[#475569] leading-tight truncate">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-1.5 md:gap-4">
+        <div className="rounded-lg md:rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 md:p-4">
+          <p className="text-[10px] md:text-xs font-medium text-[#475569] leading-tight truncate">
             {t('kpiPending')}
           </p>
-          <p className="mt-0.5 md:mt-1 text-lg md:text-2xl font-bold leading-tight text-[#d97706] tabular-nums">
+          <p className="md:mt-1 text-base md:text-2xl font-bold leading-tight text-[#d97706] tabular-nums">
             {formatCount(kpis.pending, lang)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-2.5 md:p-4">
-          <p className="text-[11px] md:text-xs font-medium text-[#475569] leading-tight truncate">
+        <div className="rounded-lg md:rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 md:p-4">
+          <p className="text-[10px] md:text-xs font-medium text-[#475569] leading-tight truncate">
             {t('kpiPackingReady')}
           </p>
-          <p className="mt-0.5 md:mt-1 text-lg md:text-2xl font-bold leading-tight text-[#0078ad] tabular-nums">
+          <p className="md:mt-1 text-base md:text-2xl font-bold leading-tight text-[#0078ad] tabular-nums">
             {formatCount(kpis.packingReady, lang)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-2.5 md:p-4">
-          <p className="text-[11px] md:text-xs font-medium text-[#475569] leading-tight truncate">
+        <div className="rounded-lg md:rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 md:p-4">
+          <p className="text-[10px] md:text-xs font-medium text-[#475569] leading-tight truncate">
             {t('kpiOutForDelivery')}
           </p>
-          <p className="mt-0.5 md:mt-1 text-lg md:text-2xl font-bold leading-tight text-[#0c5273] tabular-nums">
+          <p className="md:mt-1 text-base md:text-2xl font-bold leading-tight text-[#0c5273] tabular-nums">
             {formatCount(kpis.outForDelivery, lang)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-2.5 md:p-4">
-          <p className="text-[11px] md:text-xs font-medium text-[#475569] leading-tight truncate">
+        <div className="rounded-lg md:rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 md:p-4">
+          <p className="text-[10px] md:text-xs font-medium text-[#475569] leading-tight truncate">
             {t('kpiTodaySales')}
           </p>
-          <p className="mt-0.5 md:mt-1 text-lg md:text-2xl font-bold leading-tight text-[#15803d] tabular-nums">
+          <p className="md:mt-1 text-base md:text-2xl font-bold leading-tight text-[#15803d] tabular-nums">
             {formatINR(kpis.todayDeliveredSales, lang)}
           </p>
         </div>
       </div>
 
-      {/* Search + Fulfillment + Horizontal Status Filters */}
-      <div className="rounded-xl border border-slate-200 bg-white p-2.5 md:p-3 space-y-2 md:space-y-2.5">
-        <div className="flex flex-col md:flex-row gap-2">
+      {/* Search + Fulfillment + Horizontal Status Filters (flat panel on mobile, card on desktop) */}
+      <div className="space-y-1.5 md:rounded-xl md:border md:border-slate-200 md:bg-white md:p-3 md:space-y-2.5">
+        <div className="flex flex-col md:flex-row gap-1.5 md:gap-2">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 md:h-4 md:w-4 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('searchOrders')}
-              className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0078ad] focus:bg-white focus:outline-none"
+              className="h-9 w-full rounded-lg border border-slate-200 bg-white md:bg-slate-50 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0078ad] focus:bg-white focus:outline-none"
             />
           </div>
 
           {/* Fulfillment Segmented Control: Even 3-col grid on mobile, compact flex on desktop */}
-          <div className="grid grid-cols-3 md:flex md:items-center gap-1 p-1 bg-slate-100 rounded-lg text-[11px] font-semibold md:shrink-0">
+          <div className="grid grid-cols-3 md:flex md:items-center gap-1 p-0.5 md:p-1 bg-slate-200/70 md:bg-slate-100 rounded-lg text-[11px] font-semibold md:shrink-0">
             {(
               [
                 { key: 'ALL', label: t('all') },
@@ -426,7 +437,7 @@ export default function OrdersTab({
                 key={opt.key}
                 type="button"
                 onClick={() => setFulfillmentFilter(opt.key)}
-                className={`min-h-[38px] md:min-h-0 md:h-7 rounded-md px-1.5 md:px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap truncate text-center ${
+                className={`h-8 md:h-7 rounded-md px-1.5 md:px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap truncate text-center ${
                   fulfillmentFilter === opt.key
                     ? 'bg-white text-[#0078ad] shadow-xs'
                     : 'text-[#475569] active:text-slate-900 md:hover:text-slate-900'
@@ -439,7 +450,7 @@ export default function OrdersTab({
         </div>
 
         {/* Status Filter Pills: Smooth horizontal scroll row, fully localized */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 whitespace-nowrap no-scrollbar">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 whitespace-nowrap no-scrollbar">
           {STATUS_OPTIONS.map((st) => {
             const active = statusFilter === st;
             const count = statusCounts[st] || 0;
@@ -449,7 +460,7 @@ export default function OrdersTab({
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`inline-flex min-h-[38px] md:min-h-0 items-center gap-1.5 rounded-full border px-3 py-1.5 md:px-2.5 md:py-1 text-xs md:text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                className={`inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                   active
                     ? 'border-[#0078ad] bg-[#0078ad] text-white'
                     : 'border-slate-200 bg-white text-[#475569] active:bg-slate-50 md:hover:bg-slate-50'
@@ -589,65 +600,134 @@ export default function OrdersTab({
                   )}
                 </div>
 
-                {/* Expandable Item List */}
-                {isExpanded && (
-                  <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 space-y-1.5">
-                    {(order.items || []).map((item, idx) => {
-                      const isOos = item.packStatus === 'out_of_stock';
-                      const isVerified = item.packStatus === 'verified';
-                      return (
-                        <div
-                          key={`${item.id}-${idx}`}
-                          className="flex items-center justify-between gap-2 text-[13px]"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <span
-                              className={
-                                isOos
-                                  ? 'line-through text-slate-400'
-                                  : 'font-medium text-slate-800'
-                              }
+                {/* Expandable Item List + Pricing Breakdown */}
+                {isExpanded && (() => {
+                  const breakdown = getOrderPricingBreakdown(order);
+                  return (
+                    <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 space-y-2">
+                      <div className="space-y-1.5">
+                        {(order.items || []).map((item, idx) => {
+                          const isOos = item.packStatus === 'out_of_stock';
+                          const isVerified = item.packStatus === 'verified';
+                          const isDeal = isOrderItemDeal(item);
+                          const unitText = item.variant || item.unit || '';
+                          const lineTotal =
+                            Number(item.price || 0) * Number(item.qty || 0);
+
+                          return (
+                            <div
+                              key={`${item.id}-${idx}`}
+                              className="flex items-center justify-between gap-2 text-[13px]"
                             >
-                              {item.name}
-                            </span>
-                            {item.variant && (
-                              <span className="text-[#475569]">
-                                {' '}
-                                ({item.variant})
+                              <div className="min-w-0 flex-1">
+                                <span
+                                  className={
+                                    isOos
+                                      ? 'line-through text-slate-400'
+                                      : 'font-medium text-slate-800'
+                                  }
+                                >
+                                  {getProductDisplayName(item, lang)}
+                                </span>
+                                {unitText && (
+                                  <span className="text-[#475569]">
+                                    {' '}
+                                    ({unitText})
+                                  </span>
+                                )}
+                                {isDeal && (
+                                  <span className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-violet-100 border border-violet-200 px-1.5 py-0.5 text-[10px] font-bold text-violet-700 align-middle">
+                                    <Sparkles className="h-2.5 w-2.5" />
+                                    <span>{t('dealTag')}</span>
+                                  </span>
+                                )}
+                                <span className="text-[#475569] tabular-nums">
+                                  {' '}
+                                  × {formatCount(item.qty, lang)}
+                                </span>
+                                {isVerified && (
+                                  <span className="ml-1.5 text-xs font-semibold text-[#15803d]">
+                                    {t('verifiedBadge')}
+                                  </span>
+                                )}
+                                {isOos && (
+                                  <span className="ml-1.5 text-xs font-semibold text-[#dc2626]">
+                                    {t('outOfStockBadge')}
+                                  </span>
+                                )}
+                              </div>
+                              <span
+                                className={`font-semibold tabular-nums shrink-0 ${
+                                  isOos
+                                    ? 'line-through text-slate-400'
+                                    : 'text-slate-800'
+                                }`}
+                              >
+                                {isDeal && lineTotal === 0
+                                  ? t('freeLabel')
+                                  : formatINR(lineTotal, lang)}
                               </span>
-                            )}
-                            <span className="text-[#475569] tabular-nums">
-                              {' '}
-                              × {formatCount(item.qty, lang)}
-                            </span>
-                            {isVerified && (
-                              <span className="ml-1.5 text-xs font-semibold text-[#15803d]">
-                                {t('verifiedBadge')}
-                              </span>
-                            )}
-                            {isOos && (
-                              <span className="ml-1.5 text-xs font-semibold text-[#dc2626]">
-                                {t('outOfStockBadge')}
-                              </span>
-                            )}
-                          </div>
-                          <span
-                            className={`font-semibold tabular-nums ${
-                              isOos
-                                ? 'line-through text-slate-400'
-                                : 'text-slate-800'
-                            }`}
-                          >
-                            {formatINR(
-                              Number(item.price || 0) * Number(item.qty || 0),
-                              lang
-                            )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Pricing Breakdown */}
+                      <div className="border-t border-slate-200/80 pt-2 space-y-1 text-xs tabular-nums">
+                        <p className="text-[11px] font-bold text-[#475569]">
+                          {t('pricingBreakdownTitle')}
+                        </p>
+                        <div className="flex justify-between text-[#475569]">
+                          <span>{t('itemsSubtotalLabel')}</span>
+                          <span className="font-semibold text-slate-800">
+                            {formatINR(breakdown.itemsSubtotal, lang)}
                           </span>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+                        <div className="flex justify-between text-violet-700">
+                          <span>{t('dealItemsLabel')}</span>
+                          <span className="font-semibold">
+                            {formatINR(breakdown.dealItemsTotal, lang)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-[#15803d]">
+                          <span>
+                            {t('discountLabel')}
+                            {order.couponCode ? ` (${order.couponCode})` : ''}
+                          </span>
+                          <span className="font-semibold">
+                            {breakdown.discount > 0
+                              ? `-${formatINR(breakdown.discount, lang)}`
+                              : formatINR(0, lang)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-[#475569]">
+                          <span>{t('deliveryFeeLabel')}</span>
+                          <span className="font-semibold text-slate-800">
+                            {breakdown.deliveryFee === 0
+                              ? t('freeLabel')
+                              : formatINR(breakdown.deliveryFee, lang)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between border-t border-slate-200 pt-1 text-[13px] font-bold text-slate-900">
+                          <span>{t('totalLabel')}</span>
+                          <span>{formatINR(breakdown.total, lang)}</span>
+                        </div>
+                      </div>
+
+                      {/* In-app Invoice / PNG & Share Trigger */}
+                      <div className="pt-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setInvoiceOrder(order)}
+                          className="inline-flex min-h-[40px] md:min-h-0 md:h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-[#0078ad] active:bg-sky-50 md:hover:bg-sky-50"
+                        >
+                          <Receipt className="h-3.5 w-3.5" />
+                          <span>{t('openInvoiceBtn')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Contextual Action Bar */}
                 {renderOrderActions(order)}
@@ -673,6 +753,16 @@ export default function OrdersTab({
           order={pickupOrder}
           onClose={() => setPickupOrder(null)}
           onCompleted={onNotify}
+        />
+      )}
+
+      {/* In-App Invoice View & Share Modal */}
+      {invoiceOrder && (
+        <OrderInvoiceModal
+          order={invoiceOrder}
+          storeSettings={storeSettings}
+          onClose={() => setInvoiceOrder(null)}
+          onNotify={onNotify}
         />
       )}
 

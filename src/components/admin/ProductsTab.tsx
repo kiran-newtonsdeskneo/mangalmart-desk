@@ -8,13 +8,18 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Sparkles,
   Star,
   Trash2,
 } from 'lucide-react';
 import { db } from '../../firebase';
 import { useLang } from '../../i18n';
 import type { Category, Product } from '../../types';
-import { formatCount, formatINR } from '../../utils/format';
+import {
+  formatCount,
+  formatINR,
+  getProductDisplayName,
+} from '../../utils/format';
 import ConfirmDialog from '../ConfirmDialog';
 import ProductFormModal from './ProductFormModal';
 
@@ -86,7 +91,14 @@ export default function ProductsTab({
         return false;
       }
       if (q) {
-        const hay = [p.name, p.nameEn, p.barcode, p.category, p.variant]
+        const hay = [
+          p.name,
+          p.nameEn,
+          p.barcode,
+          p.category,
+          p.variant,
+          p.unit,
+        ]
           .filter(Boolean)
           .join(' ')
           .toLowerCase();
@@ -123,6 +135,43 @@ export default function ProductsTab({
     } finally {
       setBusyId(null);
     }
+  };
+
+  const renderProductBadges = (p: Product) => {
+    const isDeal = Boolean(p.deal?.type === 'unlock_item' || p.deal?.enabled);
+    const isDealActive = Boolean(p.deal?.enabled);
+    const isZeroPriceNonDeal = !isDeal && Number(p.price ?? 0) <= 0;
+
+    if (!isDeal && !isZeroPriceNonDeal) return null;
+
+    return (
+      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+        {isDeal && (
+          <span
+            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+              isDealActive
+                ? 'border-purple-200 bg-purple-50 text-purple-700'
+                : 'border-slate-200 bg-slate-100 text-slate-600'
+            }`}
+          >
+            <Sparkles className="h-3 w-3 shrink-0" />
+            <span>
+              {isDealActive ? t('dealBadge') : t('dealPausedBadge')} ·{' '}
+              {Number(p.deal?.dealPrice ?? 0) === 0
+                ? t('freeLabel')
+                : formatINR(p.deal?.dealPrice ?? 0, lang)}{' '}
+              ({t('minCartUnlockShort')} {formatINR(p.deal?.minCartValue ?? 0, lang)})
+            </span>
+          </span>
+        )}
+        {isZeroPriceNonDeal && (
+          <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-[#b45309]">
+            <AlertTriangle className="h-3 w-3 shrink-0 text-[#d97706]" />
+            <span>{t('zeroPriceWarningBadge')}</span>
+          </span>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -210,6 +259,8 @@ export default function ProductsTab({
               const isOut = stockVal <= 0;
               const isLow = stockVal > 0 && stockVal <= 5;
               const isBusy = busyId === p.id;
+              const displayName = getProductDisplayName(p, lang);
+              const unitText = p.variant || p.unit || '';
 
               return (
                 <div
@@ -217,15 +268,15 @@ export default function ProductsTab({
                   className="rounded-xl border border-slate-200 bg-white p-3 space-y-2"
                 >
                   <div className="flex items-start gap-2.5">
-                    <ProductThumb src={p.image} alt={p.name} />
+                    <ProductThumb src={p.image} alt={displayName} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-sm font-bold text-slate-900 leading-snug truncate">
-                            {p.name}
+                            {displayName}
                           </p>
                           <p className="text-[13px] text-[#475569] truncate">
-                            {p.category} · {p.variant}
+                            {p.category} · {unitText}
                             {p.barcode ? ` · ${p.barcode}` : ''}
                           </p>
                         </div>
@@ -240,6 +291,7 @@ export default function ProductsTab({
                           )}
                         </div>
                       </div>
+                      {renderProductBadges(p)}
                     </div>
                   </div>
 
@@ -337,26 +389,37 @@ export default function ProductsTab({
                     const isOut = stockVal <= 0;
                     const isLow = stockVal > 0 && stockVal <= 5;
                     const isBusy = busyId === p.id;
+                    const displayName = getProductDisplayName(p, lang);
+                    const secondaryName =
+                      lang === 'en'
+                        ? p.name !== displayName
+                          ? p.name
+                          : ''
+                        : p.nameEn && p.nameEn !== displayName
+                          ? p.nameEn
+                          : '';
+                    const unitText = p.variant || p.unit || '';
 
                     return (
                       <tr key={p.id} className="hover:bg-slate-50/70">
                         <td className="py-2.5 px-4">
-                          <div className="flex items-center gap-3">
-                            <ProductThumb src={p.image} alt={p.name} />
+                          <div className="flex items-start gap-3">
+                            <ProductThumb src={p.image} alt={displayName} />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <p className="font-bold text-slate-900 truncate max-w-[260px]">
-                                  {p.name}
+                                  {displayName}
                                 </p>
                                 {p.featured && (
                                   <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500" />
                                 )}
                               </div>
-                              <p className="text-[13px] text-[#475569] truncate max-w-[280px]">
-                                {[p.nameEn, p.variant, p.barcode]
+                              <p className="text-[13px] text-[#475569] truncate max-w-[300px]">
+                                {[secondaryName, unitText, p.barcode]
                                   .filter(Boolean)
                                   .join(' · ')}
                               </p>
+                              {renderProductBadges(p)}
                             </div>
                           </div>
                         </td>

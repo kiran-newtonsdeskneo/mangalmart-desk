@@ -1,4 +1,5 @@
 import type { Lang } from '../i18n';
+import type { Order, OrderItem, Product } from '../types';
 
 const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'] as const;
 
@@ -46,7 +47,10 @@ export function formatDigits(value: string | number, lang: Lang): string {
   return lang === 'bn' ? toBengaliDigits(value) : toLatinDigits(value);
 }
 
-export function formatCount(value: number | undefined | null, lang: Lang): string {
+export function formatCount(
+  value: number | undefined | null,
+  lang: Lang
+): string {
   const num = Number.isFinite(Number(value)) ? Math.round(Number(value)) : 0;
   return formatDigits(num, lang);
 }
@@ -99,11 +103,6 @@ function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
 
-/**
- * Deterministic date + time formatting with full year.
- * Bengali example: "১২ ডিসেম্বর ২০২৬, সকাল ০৬:৪৪"
- * English example: "12 Dec 2026, 06:44 AM"
- */
 export function formatDateTime(value: unknown, lang: Lang): string {
   const d = toDate(value);
   if (!d) return '—';
@@ -155,4 +154,101 @@ export function formatOrderId(orderId: string | undefined, docId: string): strin
     return clean.startsWith('#') ? clean : `#${clean}`;
   }
   return `#MM-${docId.slice(0, 6).toUpperCase()}`;
+}
+
+/** Bilingual product name fallback: picks active language first, then falls back */
+export function getProductDisplayName(
+  product: Pick<Product, 'name' | 'nameEn'> | Pick<OrderItem, 'name' | 'nameEn'>,
+  lang: Lang
+): string {
+  const bn = (product.name || '').trim();
+  const en = (product.nameEn || '').trim();
+  if (lang === 'en') {
+    return en || bn || '—';
+  }
+  return bn || en || '—';
+}
+
+export function isOrderItemDeal(item: OrderItem): boolean {
+  return Boolean(
+    item.isDeal ||
+      item.dealType === 'unlock_item' ||
+      item.deal?.enabled ||
+      item.deal?.type === 'unlock_item'
+  );
+}
+
+export interface OrderPricingBreakdown {
+  itemsSubtotal: number;
+  dealItemsTotal: number;
+  hasDealItems: boolean;
+  discount: number;
+  deliveryFee: number;
+  total: number;
+}
+
+/**
+ * Computes consistent pricing breakdown across old and new order documents.
+ * Gracefully falls back when new pricing fields are missing on legacy orders.
+ */
+export function getOrderPricingBreakdown(order: Order): OrderPricingBreakdown {
+  const items = order.items || [];
+  const dealItems = items.filter((item) => isOrderItemDeal(item));
+  const hasExplicitDealFields =
+    order.itemsSubtotal !== undefined ||
+    order.regularSubtotal !== undefined ||
+    order.dealItemsTotal !== undefined ||
+    order.dealSubtotal !== undefined;
+
+  let itemsSubtotal = 0;
+  let dealItemsTotal = 0;
+
+  if (hasExplicitDealFields) {
+    itemsSubtotal = Number(order.itemsSubtotal ?? order.regularSubtotal ?? 0);
+    dealItemsTotal = Number(
+      order.dealItemsTotal ??
+        order.dealSubtotal ??
+        dealItems.reduce((sum, i) => {
+          if (i.packStatus === 'out_of_stock') return sum;
+          return sum + Number(i.price || 0) * Number(i.qty || 0);
+        }, 0)
+    );
+  } else if (items.length > 0) {
+    const regularSum = items.reduce((sum, i) => {
+      if (i.packStatus === 'out_of_stock' || isOrderItemDeal(i)) return sum;
+      return sum + Number(i.price || 0) * Number(i.qty || 0);
+    }, 0);
+    const dealSum = dealItems.reduce((sum, i) => {
+      if (i.packStatus === 'out_of_stock') return sum;
+      return sum + Number(i.price || 0) * Number(i.qty || 0);
+    }, 0);
+
+    if (dealItems.length > 0) {
+      itemsSubtotal = regularSum;
+      dealItemsTotal = dealSum;
+    } else {
+      itemsSubtotal = Number(order.subtotal ?? regularSum);
+      dealItemsTotal = 0;
+    }
+  } else {
+    itemsSubtotal = Number(order.subtotal ?? order.totalAmount ?? order.total ?? 0);
+    dealItemsTotal = 0;
+  }
+
+  const discount = Number(order.discount ?? 0);
+  const deliveryFee = Number(order.deliveryFee ?? order.deliveryCharge ?? 0);
+  const total = Number(
+    order.totalAmount ??
+      order.total ??
+      Math.max(0, itemsSubtotal + dealItemsTotal - discount + deliveryFee)
+  );
+
+  return {
+    itemsSubtotal,
+    dealItemsTotal,
+    hasDealItems: dealItems.length > 0 || dealItemsTotal > 0,
+    discount,
+    deliveryFee,
+    total,
+  };
 }

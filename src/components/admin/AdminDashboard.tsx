@@ -21,6 +21,7 @@ import {
 import { db } from '../../firebase';
 import { useLang } from '../../i18n';
 import {
+  APP_BUILD_TAG,
   DEFAULT_STORE_SETTINGS,
   type Category,
   type Coupon,
@@ -140,6 +141,7 @@ export default function AdminDashboard({
         // ignore storage errors
       }
       playNewOrderChime(true);
+      showToast(t('soundOn'));
     }
   };
 
@@ -151,6 +153,7 @@ export default function AdminDashboard({
     } catch {
       // ignore storage errors
     }
+    showToast(next ? t('soundOn') : t('soundOff'));
     if (next) {
       const ok = await unlockAudio();
       if (ok) {
@@ -251,9 +254,36 @@ export default function AdminDashboard({
     const unsubSettings = onSnapshot(doc(db, 'settings', 'store'), (snap) => {
       if (snap.exists()) {
         const data = snap.data() as Partial<StoreSettings>;
+        const deliveryFee = Number(
+          data.deliveryFee ?? data.deliveryCharge ?? DEFAULT_STORE_SETTINGS.deliveryFee
+        );
+        const freeDeliveryMin = Number(
+          data.freeDeliveryMin ??
+            data.freeDeliveryMinOrder ??
+            DEFAULT_STORE_SETTINGS.freeDeliveryMin
+        );
+        const storeStatusOverride =
+          data.storeStatusOverride === 'open' ||
+          data.storeStatusOverride === 'closed' ||
+          data.storeStatusOverride === 'auto'
+            ? data.storeStatusOverride
+            : data.isStoreOpen === false
+              ? 'closed'
+              : 'auto';
+
         setStoreSettings({
           ...DEFAULT_STORE_SETTINGS,
           ...data,
+          deliveryFee,
+          deliveryCharge: deliveryFee,
+          freeDeliveryMin,
+          freeDeliveryMinOrder: freeDeliveryMin,
+          minOrderValue: Number(data.minOrderValue ?? 0),
+          openingTime: data.openingTime || DEFAULT_STORE_SETTINGS.openingTime,
+          closingTime: data.closingTime || DEFAULT_STORE_SETTINGS.closingTime,
+          storeStatusOverride,
+          isStoreOpen:
+            storeStatusOverride === 'closed' ? false : (data.isStoreOpen ?? true),
           deliveryAreas: Array.isArray(data.deliveryAreas)
             ? data.deliveryAreas
             : [],
@@ -382,27 +412,35 @@ export default function AdminDashboard({
             <LogOut className="h-4 w-4" />
             <span>{t('signOut')}</span>
           </button>
+          <p className="px-3 text-[10px] font-mono text-white/60 tracking-wide">
+            Build: {APP_BUILD_TAG}
+          </p>
         </div>
       </aside>
 
-      {/* MOBILE FIXED EDGE-TO-EDGE HEADER WITH SAFE-AREA TOP INSET (< 768px) */}
+      {/* MOBILE FIXED EDGE-TO-EDGE SLIM HEADER (48px + safe-area top inset, < 768px) */}
       <header className="fixed top-0 inset-x-0 z-30 bg-[#0078ad] pt-[env(safe-area-inset-top)] text-white shadow-xs md:hidden">
-        <div className="flex h-12 items-center justify-between px-2.5">
-          <div className="flex items-center gap-2 min-w-0 pl-0.5">
-            <Store className="h-4 w-4 shrink-0" />
-            <span className="text-sm font-bold tracking-tight truncate">
-              {t('brandName')}
-            </span>
+        <div className="flex h-12 items-center justify-between px-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <Store className="h-4.5 w-4.5 shrink-0" />
+            <div className="min-w-0 leading-tight">
+              <span className="block text-[16px] font-bold leading-tight tracking-tight truncate">
+                {t('brandName')}
+              </span>
+              <span className="block text-[9px] font-mono text-white/80 leading-none tracking-wide">
+                Build: {APP_BUILD_TAG}
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => void toggleSound()}
-              className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg transition-colors ${
+              className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
                 soundEnabled
                   ? 'bg-emerald-500 text-white active:bg-emerald-600'
-                  : 'bg-white/15 text-white/75 active:bg-white/25'
+                  : 'bg-white/15 text-white/80 active:bg-white/25'
               }`}
               aria-label={
                 soundEnabled ? t('soundToggleAriaOn') : t('soundToggleAriaOff')
@@ -410,9 +448,9 @@ export default function AdminDashboard({
               aria-pressed={soundEnabled}
             >
               {soundEnabled ? (
-                <Volume2 className="h-5 w-5" />
+                <Volume2 className="h-4.5 w-4.5" />
               ) : (
-                <VolumeX className="h-5 w-5" />
+                <VolumeX className="h-4.5 w-4.5" />
               )}
             </button>
 
@@ -422,18 +460,27 @@ export default function AdminDashboard({
               aria-label={
                 lang === 'bn' ? t('switchToEnglish') : t('switchToBengali')
               }
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-[#0c5273] px-2.5 text-xs font-bold text-white whitespace-nowrap active:bg-slate-800"
+              className="inline-flex h-[30px] min-w-[56px] items-center justify-center gap-1 rounded-lg bg-[#0c5273] px-1.5 text-[11px] font-bold text-white whitespace-nowrap active:bg-slate-800"
             >
-              {lang === 'bn' ? 'EN' : 'বাংলা'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setLogoutConfirmOpen(true)}
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-white/15 text-white active:bg-white/25"
-              aria-label={t('signOut')}
-            >
-              <LogOut className="h-5 w-5" />
+              <span
+                className={
+                  lang === 'bn'
+                    ? 'rounded bg-white px-1 py-0.5 text-[#0078ad] leading-none'
+                    : 'text-white/75 leading-none'
+                }
+              >
+                বাং
+              </span>
+              <span className="text-white/40 font-normal leading-none">|</span>
+              <span
+                className={
+                  lang === 'en'
+                    ? 'rounded bg-white px-1 py-0.5 text-[#0078ad] leading-none'
+                    : 'text-white/75 leading-none'
+                }
+              >
+                EN
+              </span>
             </button>
           </div>
         </div>
@@ -442,12 +489,12 @@ export default function AdminDashboard({
       {/* MAIN CONTENT SHELL */}
       <div className="pt-[calc(3rem+env(safe-area-inset-top))] md:pt-0 md:pl-60 flex flex-col min-h-[100dvh]">
         {/* DESKTOP TOP STATUS BAR (>= 768px) */}
-        <header className="hidden md:flex sticky top-0 z-20 h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white px-6">
+        <header className="hidden md:flex sticky top-0 z-20 h-12 items-center justify-between gap-4 border-b border-slate-200 bg-white px-6">
           <h1 className="text-base font-bold text-slate-900 whitespace-nowrap">
             {activeTitle}
           </h1>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => void toggleSound()}
@@ -455,42 +502,43 @@ export default function AdminDashboard({
                 soundEnabled ? t('soundToggleAriaOn') : t('soundToggleAriaOff')
               }
               aria-pressed={soundEnabled}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 soundEnabled
                   ? 'border-emerald-200 bg-emerald-50 text-[#15803d] hover:bg-emerald-100'
                   : 'border-slate-300 bg-slate-100 text-[#475569] hover:bg-slate-200'
               }`}
             >
               {soundEnabled ? (
-                <Volume2 className="h-4 w-4" />
+                <Volume2 className="h-3.5 w-3.5" />
               ) : (
-                <VolumeX className="h-4 w-4" />
+                <VolumeX className="h-3.5 w-3.5" />
               )}
               <span>{soundEnabled ? t('soundOn') : t('soundOff')}</span>
             </button>
 
-            <div className="flex items-center rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
+            <div className="inline-flex h-8 items-center rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
               <button
                 type="button"
                 onClick={() => setLang('bn')}
-                className={`px-2.5 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+                className={`px-2 py-1 rounded-md transition-colors whitespace-nowrap leading-none ${
                   lang === 'bn'
                     ? 'bg-white text-[#0078ad] shadow-xs'
                     : 'text-[#475569] hover:text-slate-900'
                 }`}
               >
-                বাংলা
+                বাং
               </button>
+              <span className="px-0.5 text-slate-300 font-normal select-none">|</span>
               <button
                 type="button"
                 onClick={() => setLang('en')}
-                className={`px-2.5 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+                className={`px-2 py-1 rounded-md transition-colors whitespace-nowrap leading-none ${
                   lang === 'en'
                     ? 'bg-white text-[#0078ad] shadow-xs'
                     : 'text-[#475569] hover:text-slate-900'
                 }`}
               >
-                English
+                EN
               </button>
             </div>
           </div>
@@ -566,7 +614,7 @@ export default function AdminDashboard({
         )}
 
         {/* Active Tab Viewport with safe-area bottom clearance */}
-        <main className="flex-1 px-3 pt-2.5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:px-6 md:py-5 md:pb-6">
+        <main className="flex-1 px-2.5 pt-1.5 pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-6 md:py-5 md:pb-6">
           {activeTab === 'orders' && (
             <OrdersTab
               orders={orders}
@@ -595,6 +643,8 @@ export default function AdminDashboard({
             <StaffSettingsTab
               deliveryStaff={deliveryStaff}
               storeSettings={storeSettings}
+              userProfile={userProfile}
+              onRequestLogout={() => setLogoutConfirmOpen(true)}
               onNotify={showToast}
             />
           )}

@@ -8,12 +8,14 @@ import {
 } from 'firebase/firestore';
 import {
   AlertCircle,
+  AlertTriangle,
   Camera,
   ImagePlus,
   Loader2,
   Package,
   Save,
   ScanBarcode,
+  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -23,7 +25,12 @@ import {
 } from '../../firebase';
 import { useBackButton } from '../../hooks/useBackButton';
 import { useLang } from '../../i18n';
-import { DEFAULT_CATEGORIES, type Category, type Product } from '../../types';
+import {
+  DEFAULT_CATEGORIES,
+  type Category,
+  type Product,
+  type ProductDeal,
+} from '../../types';
 import { formatCount } from '../../utils/format';
 import { playScanSuccessBeep } from '../../utils/sound';
 import BarcodeScanner from '../BarcodeScanner';
@@ -60,7 +67,9 @@ export default function ProductFormModal({
   const [category, setCategory] = useState(
     product?.category || categoryOptions[0] || ''
   );
-  const [variant, setVariant] = useState(product?.variant || '');
+  const [variant, setVariant] = useState(
+    product?.variant || product?.unit || ''
+  );
   const [price, setPrice] = useState(product ? String(product.price) : '');
   const [mrp, setMrp] = useState(product ? String(product.mrp) : '');
   const [stock, setStock] = useState(product ? String(product.stock) : '10');
@@ -69,6 +78,37 @@ export default function ProductFormModal({
   const [featured, setFeatured] = useState(Boolean(product?.featured));
   const [description, setDescription] = useState(product?.description || '');
   const [image, setImage] = useState(product?.image || '');
+
+  // Deal item state
+  const existingDeal = product?.deal;
+  const [isDealItem, setIsDealItem] = useState(
+    Boolean(existingDeal?.enabled || existingDeal?.type === 'unlock_item')
+  );
+  const [dealActive, setDealActive] = useState(
+    existingDeal ? Boolean(existingDeal.enabled) : true
+  );
+  const [dealPrice, setDealPrice] = useState(
+    existingDeal !== undefined && existingDeal !== null
+      ? String(existingDeal.dealPrice ?? 0)
+      : '0'
+  );
+  const [minCartValue, setMinCartValue] = useState(
+    existingDeal !== undefined && existingDeal !== null
+      ? String(existingDeal.minCartValue ?? 299)
+      : '299'
+  );
+  const [maxQtyPerOrder, setMaxQtyPerOrder] = useState(
+    existingDeal !== undefined && existingDeal !== null
+      ? String(existingDeal.maxQtyPerOrder ?? 1)
+      : '1'
+  );
+  const [startsAt, setStartsAt] = useState(existingDeal?.startsAt || '');
+  const [endsAt, setEndsAt] = useState(existingDeal?.endsAt || '');
+  const [stockLimit, setStockLimit] = useState(
+    existingDeal?.stockLimit !== undefined && existingDeal?.stockLimit !== null
+      ? String(existingDeal.stockLimit)
+      : ''
+  );
 
   const [showScanner, setShowScanner] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -84,6 +124,12 @@ export default function ProductFormModal({
       return 0;
     }
     return Math.round(((m - p) / m) * 100);
+  }, [price, mrp]);
+
+  const priceAboveMrpWarning = useMemo(() => {
+    const p = Number(price);
+    const m = Number(mrp);
+    return Number.isFinite(p) && Number.isFinite(m) && m > 0 && p > m;
   }, [price, mrp]);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -128,37 +174,82 @@ export default function ProductFormModal({
     e.preventDefault();
     setError(null);
 
-    const trimmedName = name.trim();
-    const numPrice = Number(price);
-    const numMrp = Number(mrp || price);
-    const numStock = Math.max(0, Math.floor(Number(stock || 0)));
+    const trimmedBn = name.trim();
+    const trimmedEn = nameEn.trim();
+    const trimmedVariant = variant.trim();
 
-    if (
-      !trimmedName ||
-      !category ||
-      !variant.trim() ||
-      !Number.isFinite(numPrice) ||
-      numPrice < 0
-    ) {
-      setError(t('actionError'));
+    if (!trimmedBn && !trimmedEn) {
+      setError(t('errNameRequired'));
       return;
     }
+
+    if (!category || !trimmedVariant) {
+      setError(t('errVariantRequired'));
+      return;
+    }
+
+    const parsedDealPrice = Number(dealPrice === '' ? 0 : dealPrice);
+    const parsedMinCart = Number(minCartValue === '' ? 0 : minCartValue);
+    const parsedMaxQty = Math.max(1, Math.floor(Number(maxQtyPerOrder || 1)));
+    const parsedStockLimit =
+      stockLimit.trim() !== '' ? Math.max(0, Math.floor(Number(stockLimit))) : null;
+
+    if (isDealItem) {
+      if (
+        !Number.isFinite(parsedDealPrice) ||
+        parsedDealPrice < 0 ||
+        !Number.isFinite(parsedMinCart) ||
+        parsedMinCart < 0
+      ) {
+        setError(t('errDealInvalid'));
+        return;
+      }
+    }
+
+    const rawPrice = price.trim() === '' && isDealItem ? String(parsedDealPrice) : price;
+    const numPrice = Number(rawPrice);
+    const numMrp = Number(mrp.trim() === '' ? rawPrice : mrp);
+    const numStock = Math.max(0, Math.floor(Number(stock || 0)));
+
+    if (!isDealItem && (!Number.isFinite(numPrice) || numPrice <= 0)) {
+      setError(t('errNormalPriceZero'));
+      return;
+    }
+
+    if (isDealItem && (!Number.isFinite(numPrice) || numPrice < 0)) {
+      setError(t('errDealInvalid'));
+      return;
+    }
+
+    const dealPayload: ProductDeal | null = isDealItem
+      ? {
+          enabled: dealActive,
+          type: 'unlock_item',
+          dealPrice: parsedDealPrice,
+          minCartValue: parsedMinCart,
+          maxQtyPerOrder: parsedMaxQty,
+          startsAt: startsAt.trim() ? startsAt.trim() : null,
+          endsAt: endsAt.trim() ? endsAt.trim() : null,
+          stockLimit: parsedStockLimit,
+        }
+      : null;
 
     setSaving(true);
     try {
       const payload = {
-        name: trimmedName,
-        nameEn: nameEn.trim(),
+        name: trimmedBn || trimmedEn,
+        nameEn: trimmedEn || trimmedBn,
         category,
-        variant: variant.trim(),
+        variant: trimmedVariant,
         price: numPrice,
-        mrp: Number.isFinite(numMrp) && numMrp >= numPrice ? numMrp : numPrice,
+        mrp: Number.isFinite(numMrp) && numMrp > 0 ? numMrp : numPrice,
         stock: Number.isFinite(numStock) ? numStock : 0,
         barcode: barcode.trim(),
         isLoose,
         featured,
         description: description.trim(),
         image: image.trim(),
+        deal: dealPayload,
         updatedAt: serverTimestamp(),
       };
 
@@ -202,6 +293,7 @@ export default function ProductFormModal({
         <form
           id="product-form"
           onSubmit={handleSubmit}
+          noValidate
           className="flex-1 overflow-y-auto overscroll-contain p-3.5 md:p-4 space-y-3"
         >
           {/* Image Upload & Preview */}
@@ -214,7 +306,7 @@ export default function ProductFormModal({
                 {image && !imgBroken ? (
                   <img
                     src={image}
-                    alt={name || t('prodImage')}
+                    alt={name || nameEn || t('prodImage')}
                     referrerPolicy="no-referrer"
                     onError={() => setImgBroken(true)}
                     className="h-full w-full object-cover"
@@ -265,34 +357,36 @@ export default function ProductFormModal({
             )}
           </div>
 
-          {/* Names */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t('prodNameBn')}
-              </label>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-[#0078ad] focus:outline-none"
-              />
+          {/* Bilingual Names */}
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t('prodNameBn')}
+                </label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t('prodNameEn')}
+                </label>
+                <input
+                  type="text"
+                  value={nameEn}
+                  onChange={(e) => setNameEn(e.target.value)}
+                  className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t('prodNameEn')}
-              </label>
-              <input
-                type="text"
-                value={nameEn}
-                onChange={(e) => setNameEn(e.target.value)}
-                className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-[#0078ad] focus:outline-none"
-              />
-            </div>
+            <p className="text-[11px] text-[#475569]">{t('prodNamesHint')}</p>
           </div>
 
-          {/* Category & Variant */}
+          {/* Category & Unit/Weight */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -327,53 +421,196 @@ export default function ProductFormModal({
           </div>
 
           {/* Price, MRP & Stock */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t('prodPrice')}
-              </label>
-              <input
-                type="number"
-                required
-                min={0}
-                step="any"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 tabular-nums focus:border-[#0078ad] focus:outline-none"
-              />
+          <div className="space-y-2">
+            <div className="grid grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t('prodPrice')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                  className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 tabular-nums focus:border-[#0078ad] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="flex items-center justify-between text-xs font-semibold text-slate-700 mb-1">
+                  <span>{t('prodMrp')}</span>
+                  {discountPercent > 0 && (
+                    <span className="text-[11px] font-bold text-[#15803d] tabular-nums">
+                      {formatCount(discountPercent, lang)}% {t('offLabel')}
+                    </span>
+                  )}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={mrp}
+                  onChange={(e) => setMrp(e.target.value)}
+                  className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 tabular-nums focus:border-[#0078ad] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {t('prodStock')}
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  value={stock}
+                  onChange={(e) => setStock(e.target.value)}
+                  className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 tabular-nums focus:border-[#0078ad] focus:outline-none"
+                />
+              </div>
             </div>
-            <div>
-              <label className="flex items-center justify-between text-xs font-semibold text-slate-700 mb-1">
-                <span>{t('prodMrp')}</span>
-                {discountPercent > 0 && (
-                  <span className="text-[11px] font-bold text-[#15803d] tabular-nums">
-                    {formatCount(discountPercent, lang)}% {t('offLabel')}
+
+            {priceAboveMrpWarning && (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-[#d97706]" />
+                <span>{t('warnPriceAboveMrp')}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Deal Item Setup (Unlock at cart value) */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-3">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isDealItem}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setIsDealItem(checked);
+                  if (checked && !existingDeal) {
+                    setDealActive(true);
+                    if (price.trim() === '') setPrice('0');
+                  }
+                }}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0078ad] focus:ring-[#0078ad]"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-[#0078ad] shrink-0" />
+                  <span className="text-xs font-bold text-slate-900">
+                    {t('dealToggleLabel')}
                   </span>
-                )}
-              </label>
-              <input
-                type="number"
-                required
-                min={0}
-                step="any"
-                value={mrp}
-                onChange={(e) => setMrp(e.target.value)}
-                className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 tabular-nums focus:border-[#0078ad] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t('prodStock')}
-              </label>
-              <input
-                type="number"
-                required
-                min={0}
-                value={stock}
-                onChange={(e) => setStock(e.target.value)}
-                className="h-11 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 tabular-nums focus:border-[#0078ad] focus:outline-none"
-              />
-            </div>
+                </div>
+                <p className="text-[11px] text-[#475569] mt-0.5">
+                  {t('dealToggleSub')}
+                </p>
+              </div>
+            </label>
+
+            {isDealItem && (
+              <div className="space-y-2.5 border-t border-slate-200 pt-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-700">
+                    {t('dealActiveToggle')}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={dealActive}
+                    onClick={() => setDealActive((prev) => !prev)}
+                    className={`min-h-[36px] md:min-h-0 md:h-8 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                      dealActive
+                        ? 'border-emerald-200 bg-emerald-50 text-[#15803d]'
+                        : 'border-slate-300 bg-white text-[#475569]'
+                    }`}
+                  >
+                    {dealActive ? t('activeLabel') : t('inactiveLabel')}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      {t('dealPriceLabel')}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={dealPrice}
+                      onChange={(e) => setDealPrice(e.target.value)}
+                      className="h-10 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      {t('dealMinCartLabel')}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      required={isDealItem}
+                      value={minCartValue}
+                      onChange={(e) => setMinCartValue(e.target.value)}
+                      className="h-10 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      {t('dealMaxQtyLabel')}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={maxQtyPerOrder}
+                      onChange={(e) => setMaxQtyPerOrder(e.target.value)}
+                      className="h-10 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      {t('dealStockLimitLabel')}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={stockLimit}
+                      onChange={(e) => setStockLimit(e.target.value)}
+                      placeholder="—"
+                      className="h-10 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs tabular-nums text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      {t('dealStartsAtLabel')}
+                    </label>
+                    <input
+                      type="date"
+                      value={startsAt}
+                      onChange={(e) => setStartsAt(e.target.value)}
+                      className="h-10 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      {t('dealEndsAtLabel')}
+                    </label>
+                    <input
+                      type="date"
+                      value={endsAt}
+                      onChange={(e) => setEndsAt(e.target.value)}
+                      className="h-10 md:h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-900 focus:border-[#0078ad] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Barcode with 1-tap Camera Scanner */}
@@ -459,8 +696,8 @@ export default function ProductFormModal({
           </div>
 
           {error && (
-            <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-[#dc2626]">
-              <AlertCircle className="h-4 w-4 shrink-0" />
+            <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-[#dc2626]">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}

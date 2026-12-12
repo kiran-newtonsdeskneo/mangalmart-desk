@@ -1,20 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import {
+  AlertTriangle,
   Barcode,
   Check,
   CheckCircle2,
   RotateCcw,
   Save,
+  Sparkles,
   X,
   XCircle,
-  AlertTriangle,
 } from 'lucide-react';
 import { db } from '../../firebase';
 import { useBackButton } from '../../hooks/useBackButton';
 import { useLang } from '../../i18n';
 import type { Order, OrderItem, StoreSettings } from '../../types';
-import { formatCount, formatINR, formatOrderId } from '../../utils/format';
+import {
+  formatCount,
+  formatINR,
+  formatOrderId,
+  getProductDisplayName,
+  isOrderItemDeal,
+} from '../../utils/format';
 import { playScanErrorBeep, playScanSuccessBeep } from '../../utils/sound';
 import BarcodeScanner from '../BarcodeScanner';
 
@@ -77,7 +84,7 @@ export default function OrderPackingModal({
     playScanSuccessBeep();
     setScanFeedback({
       type: 'success',
-      message: `${t('barcodeMatched')} ${matchedItem.name}`,
+      message: `${t('barcodeMatched')} ${getProductDisplayName(matchedItem, lang)}`,
     });
   };
 
@@ -114,18 +121,35 @@ export default function OrderPackingModal({
   };
 
   const billSummary = useMemo(() => {
-    const newSubtotal = items.reduce((sum, item) => {
-      if (item.packStatus === 'out_of_stock') return sum;
-      return sum + Number(item.price || 0) * Number(item.qty || 0);
-    }, 0);
+    let itemsSubtotal = 0;
+    let dealItemsTotal = 0;
+    let hasDealItems = false;
 
-    const freeMin = Number(storeSettings.freeDeliveryMinOrder ?? 0);
-    const stdCharge = Number(storeSettings.deliveryCharge ?? 0);
+    for (const item of items) {
+      const isDeal = isOrderItemDeal(item);
+      if (isDeal) hasDealItems = true;
+      if (item.packStatus === 'out_of_stock') continue;
+      const lineTotal = Number(item.price || 0) * Number(item.qty || 0);
+      if (isDeal) {
+        dealItemsTotal += lineTotal;
+      } else {
+        itemsSubtotal += lineTotal;
+      }
+    }
 
+    const newSubtotal = itemsSubtotal + dealItemsTotal;
+    const freeMin = Number(
+      storeSettings.freeDeliveryMin ?? storeSettings.freeDeliveryMinOrder ?? 0
+    );
+    const stdCharge = Number(
+      storeSettings.deliveryFee ?? storeSettings.deliveryCharge ?? 0
+    );
+
+    // Free delivery threshold qualifies on regular items only (deal items excluded)
     const newDeliveryCharge =
       order.fulfillmentType === 'Store Pickup' ||
       newSubtotal === 0 ||
-      newSubtotal >= freeMin
+      itemsSubtotal >= freeMin
         ? 0
         : stdCharge;
 
@@ -138,16 +162,20 @@ export default function OrderPackingModal({
 
     const verifiedCount = items.filter((i) => i.packStatus === 'verified').length;
     const oosCount = items.filter((i) => i.packStatus === 'out_of_stock').length;
+    const oldTotal = Number(order.totalAmount ?? order.total ?? 0);
 
     return {
+      itemsSubtotal,
+      dealItemsTotal,
+      hasDealItems,
       newSubtotal,
       newDeliveryCharge,
       adjustedDiscount,
       newTotalAmount,
+      oldTotal,
       verifiedCount,
       oosCount,
-      billChanged:
-        Math.round(newTotalAmount) !== Math.round(Number(order.totalAmount || 0)),
+      billChanged: Math.round(newTotalAmount) !== Math.round(oldTotal),
     };
   }, [items, order, storeSettings]);
 
@@ -159,10 +187,16 @@ export default function OrderPackingModal({
 
       await updateDoc(doc(db, 'orders', order.id), {
         items,
+        itemsSubtotal: billSummary.itemsSubtotal,
+        regularSubtotal: billSummary.itemsSubtotal,
+        dealItemsTotal: billSummary.dealItemsTotal,
+        dealSubtotal: billSummary.dealItemsTotal,
         subtotal: billSummary.newSubtotal,
+        deliveryFee: billSummary.newDeliveryCharge,
         deliveryCharge: billSummary.newDeliveryCharge,
         discount: billSummary.adjustedDiscount,
         totalAmount: billSummary.newTotalAmount,
+        total: billSummary.newTotalAmount,
         status: nextStatus,
         updatedAt: serverTimestamp(),
       });
@@ -275,7 +309,9 @@ export default function OrderPackingModal({
             {items.map((item, idx) => {
               const isVerified = item.packStatus === 'verified';
               const isOos = item.packStatus === 'out_of_stock';
+              const isDeal = isOrderItemDeal(item);
               const lineTotal = Number(item.price || 0) * Number(item.qty || 0);
+              const unitText = item.variant || item.unit || '';
 
               return (
                 <div
@@ -290,7 +326,7 @@ export default function OrderPackingModal({
                 >
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5">
+                      <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
                         <p
                           className={`text-sm font-bold ${
                             isOos
@@ -298,8 +334,14 @@ export default function OrderPackingModal({
                               : 'text-slate-900'
                           }`}
                         >
-                          {item.name}
+                          {getProductDisplayName(item, lang)}
                         </p>
+                        {isDeal && (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-violet-100 border border-violet-200 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">
+                            <Sparkles className="h-2.5 w-2.5" />
+                            <span>{t('dealTag')}</span>
+                          </span>
+                        )}
                         {isVerified && (
                           <span className="text-xs font-bold text-[#15803d]">
                             {t('verifiedBadge')}
@@ -313,11 +355,13 @@ export default function OrderPackingModal({
                       </div>
 
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-[#475569] tabular-nums">
-                        {item.variant && <span>{item.variant}</span>}
+                        {unitText && <span>{unitText}</span>}
                         <span>× {formatCount(item.qty, lang)}</span>
                         <span>·</span>
                         <span className="font-semibold text-slate-800">
-                          {formatINR(lineTotal, lang)}
+                          {isDeal && lineTotal === 0
+                            ? t('freeLabel')
+                            : formatINR(lineTotal, lang)}
                         </span>
                         {item.barcode ? (
                           <>
@@ -396,7 +440,7 @@ export default function OrderPackingModal({
                       : 'text-slate-900'
                   }`}
                 >
-                  {formatINR(order.totalAmount, lang)}
+                  {formatINR(billSummary.oldTotal, lang)}
                 </p>
               </div>
               <div className="text-right">
@@ -413,28 +457,36 @@ export default function OrderPackingModal({
 
             <div className="border-t border-slate-200 pt-2 space-y-1 text-[13px] text-[#475569] tabular-nums">
               <div className="flex justify-between">
-                <span>{t('subtotal')}</span>
+                <span>{t('itemsSubtotalLabel')}</span>
                 <span className="font-semibold text-slate-800">
-                  {formatINR(billSummary.newSubtotal, lang)}
+                  {formatINR(billSummary.itemsSubtotal, lang)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span>{t('deliveryCharge')}</span>
-                <span className="font-semibold text-slate-800">
-                  {formatINR(billSummary.newDeliveryCharge, lang)}
+                <span>{t('dealItemsLabel')}</span>
+                <span className="font-semibold text-violet-700">
+                  {formatINR(billSummary.dealItemsTotal, lang)}
                 </span>
               </div>
-              {billSummary.adjustedDiscount > 0 && (
-                <div className="flex justify-between text-[#15803d]">
-                  <span>
-                    {t('discount')}
-                    {order.couponCode ? ` (${order.couponCode})` : ''}
-                  </span>
-                  <span className="font-semibold">
-                    -{formatINR(billSummary.adjustedDiscount, lang)}
-                  </span>
-                </div>
-              )}
+              <div className="flex justify-between text-[#15803d]">
+                <span>
+                  {t('discountLabel')}
+                  {order.couponCode ? ` (${order.couponCode})` : ''}
+                </span>
+                <span className="font-semibold">
+                  {billSummary.adjustedDiscount > 0
+                    ? `-${formatINR(billSummary.adjustedDiscount, lang)}`
+                    : formatINR(0, lang)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>{t('deliveryFeeLabel')}</span>
+                <span className="font-semibold text-slate-800">
+                  {billSummary.newDeliveryCharge === 0
+                    ? t('freeLabel')
+                    : formatINR(billSummary.newDeliveryCharge, lang)}
+                </span>
+              </div>
             </div>
 
             {billSummary.oosCount > 0 && (

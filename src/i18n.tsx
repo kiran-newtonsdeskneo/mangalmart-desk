@@ -78,13 +78,37 @@ export const translations = {
     paymentCashAtStore: 'দোকানে নগদ',
     paymentOnline: 'অনলাইন পেমেন্ট',
 
-    // Orders list
+    // Orders list & pricing breakdown
     searchOrders: 'অর্ডার আইডি, নাম, ফোন বা এলাকা খুঁজুন...',
     noOrdersFound: 'এই ফিল্টারে কোনো অর্ডার পাওয়া যায়নি',
     itemsCount: 'টি পণ্য',
     call: 'কল করুন',
     map: 'ম্যাপ',
     callCustomerAria: 'কাস্টমারকে কল করুন',
+    pricingBreakdownTitle: 'মূল্যের বিবরণ',
+    itemsSubtotalLabel: 'পণ্যের মূল্য (সাবটোটাল)',
+    dealItemsLabel: 'ডিল আইটেম',
+    discountLabel: 'ছাড়',
+    deliveryFeeLabel: 'ডেলিভারি চার্জ',
+    totalLabel: 'মোট',
+    dealTag: 'ডিল',
+    freeLabel: 'ফ্রি',
+
+    // Invoice & Share
+    openInvoiceBtn: 'ইনভয়েস ও শেয়ার',
+    invoiceTitle: 'ক্যাশ মেমো / ইনভয়েস',
+    invoiceOrderLabel: 'অর্ডার আইডি',
+    invoiceDateLabel: 'তারিখ ও সময়',
+    invoiceCustomerLabel: 'কাস্টমার',
+    invoiceFulfillmentLabel: 'ডেলিভারি ধরন',
+    invoicePaymentLabel: 'পেমেন্ট মাধ্যম',
+    invoiceItemCol: 'পণ্য',
+    invoiceQtyCol: 'পরিমাণ',
+    invoiceAmountCol: 'টাকা',
+    downloadReceiptPng: 'ছবি সেভ করুন (PNG)',
+    shareReceiptBtn: 'ইনভয়েস শেয়ার করুন',
+    receiptSharedMsg: 'ইনভয়েস শেয়ার করা হয়েছে',
+    receiptCopiedFallback: 'ইনভয়েস টেক্সট কপি হয়েছে ও ছবি ডাউনলোড হয়েছে',
 
     // Order actions
     packOrder: 'প্যাকিং শুরু করুন',
@@ -141,7 +165,7 @@ export const translations = {
     upi: 'দোকানে UPI',
     confirmHandover: 'পিকআপ ও পেমেন্ট নিশ্চিত করুন',
 
-    // Products Tab
+    // Products Tab & Deal Badges
     addProduct: 'নতুন পণ্য যোগ করুন',
     editProduct: 'পণ্য এডিট করুন',
     editShort: 'এডিট',
@@ -161,14 +185,19 @@ export const translations = {
     delete: 'ডিলিট',
     cancel: 'বাতিল',
     save: 'সেভ করুন',
+    dealBadge: 'ডিল',
+    dealPausedBadge: 'ডিল (বন্ধ)',
+    zeroPriceWarningBadge: 'দাম ₹০ (সংশোধন প্রয়োজন)',
+    minCartUnlockShort: 'ন্যূনতম কার্ট',
 
     // Product Form
-    prodNameBn: 'পণ্যের নাম (বাংলা) *',
-    prodNameEn: 'পণ্যের নাম (ইংরেজি - ঐচ্ছিক)',
+    prodNameBn: 'পণ্যের নাম (বাংলা)',
+    prodNameEn: 'পণ্যের নাম (ইংরেজি)',
+    prodNamesHint: 'বাংলা বা ইংরেজি অন্তত একটি নাম লিখুন। একটি না থাকলে অন্যটি দেখাবে।',
     prodCategory: 'ক্যাটাগরি *',
-    prodVariant: 'পরিমাণ / প্যাক সাইজ * (যেমন: 1 kg, 500 ml)',
-    prodVariantPlaceholder: '১ কেজি / ৫০০ মিলি / ১ প্যাকেট',
-    prodPrice: 'মঙ্গলমার্ট দাম (₹) *',
+    prodVariant: 'ইউনিট / ওজন * (যেমন: 1 kg, 500 g, 1 L, 1 pc)',
+    prodVariantPlaceholder: '1 kg / 500 g / 1 L / 1 pc',
+    prodPrice: 'বিক্রয় মূল্য (₹) *',
     prodMrp: 'এমআরপি / MRP (₹) *',
     prodStock: 'স্টক সংখ্যা *',
     prodBarcode: 'বারকোড নম্বর',
@@ -181,6 +210,22 @@ export const translations = {
     uploadingImage: 'আপলোড হচ্ছে...',
     imageUrlPlaceholder: 'অথবা ছবির URL দিন...',
     offLabel: 'ছাড়',
+    errNameRequired: 'অনুগ্রহ করে বাংলা অথবা ইংরেজি পণ্যের নাম লিখুন।',
+    errVariantRequired: 'অনুগ্রহ করে ইউনিট / ওজন লিখুন (যেমন: 1 kg, 500 g, 1 L, 1 pc)।',
+    errNormalPriceZero: 'সাধারণ পণ্যের বিক্রয় মূল্য ₹০-এর বেশি হতে হবে। ফ্রি গিফট বা ₹০ পণ্যের জন্য "ডিল আইটেম" চালু করুন।',
+    warnPriceAboveMrp: 'সতর্কতা: বিক্রয় মূল্য MRP-এর চেয়ে বেশি হয়েছে। অনুগ্রহ করে দাম যাচাই করুন।',
+
+    // Deal Item Setup
+    dealToggleLabel: 'ডিল আইটেম (কার্টের মূল্য পূরণ হলে আনলক)',
+    dealToggleSub: 'নির্দিষ্ট কার্ট মূল্যে কাস্টমারের জন্য বিশেষ অফার বা ফ্রি গিফট',
+    dealActiveToggle: 'ডিল সক্রিয় রাখুন',
+    dealPriceLabel: 'ডিল মূল্য (₹) — ০ দিলে ফ্রি গিফট',
+    dealMinCartLabel: 'আনলক করার ন্যূনতম কার্ট মূল্য (₹) *',
+    dealMaxQtyLabel: 'প্রতি অর্ডারে সর্বোচ্চ সংখ্যা',
+    dealStartsAtLabel: 'শুরুর তারিখ (ঐচ্ছিক)',
+    dealEndsAtLabel: 'শেষের তারিখ (ঐচ্ছিক)',
+    dealStockLimitLabel: 'ডিল স্টক সীমা (ঐচ্ছিক)',
+    errDealInvalid: 'ডিল মূল্য ০ বা তার বেশি এবং ন্যূনতম কার্ট মূল্য সঠিক হতে হবে।',
 
     // Coupons & Categories
     couponsTitle: 'কুপন কোড ম্যানেজার',
@@ -220,19 +265,29 @@ export const translations = {
     noStaff: 'কোনো ডেলিভারি পার্টনার যুক্ত নেই',
 
     settingsTitle: 'স্টোর সেটিংস',
+    deliverySettingsHeading: 'ডেলিভারি ও স্টোর সময় সেটিংস',
     storeName: 'দোকানের নাম',
     storeAddress: 'দোকানের ঠিকানা',
     storeMapsUrl: 'Google Maps লিংক',
     deliveryAreas: 'ডেলিভারি এলাকা সমূহ',
     addAreaPlaceholder: 'নতুন এলাকার নাম লিখে যোগ করুন...',
     addBtn: 'যোগ করুন',
-    freeDeliveryMin: 'ফ্রি ডেলিভারির ন্যূনতম অর্ডার (₹)',
-    standardDeliveryCharge: 'সাধারণ ডেলিভারি চার্জ (₹)',
+    freeDeliveryMin: 'ফ্রি ডেলিভারির ন্যূনতম মূল্য (₹) (ডিল আইটেম বাদে)',
+    standardDeliveryCharge: 'ডেলিভারি চার্জ (₹)',
+    minOrderValueLabel: 'ন্যূনতম অর্ডার মূল্য (₹) (ঐচ্ছিক)',
+    openingTimeLabel: 'দোকান খোলার সময়',
+    closingTimeLabel: 'দোকান বন্ধের সময়',
+    storeStatusOverrideLabel: 'দোকান খোলা / বন্ধ ম্যানুয়াল নিয়ন্ত্রণ',
+    overrideAuto: 'সময় অনুযায়ী স্বয়ংক্রিয়',
+    overrideOpen: 'ম্যানুয়ালি খোলা',
+    overrideClosed: 'ম্যানুয়ালি বন্ধ',
     cutoffHour: 'সেম-ডে ডেলিভারি কাটঅফ সময় (০–২৩ ঘণ্টা)',
     appsScriptUrl: 'Google Apps Script URL (ঐচ্ছিক)',
     appsScriptHelp: 'এটি সম্পূর্ণ ঐচ্ছিক। কোড পরিবর্তন না করেই অটোমেটিক জিমেইল অর্ডার অ্যালার্ট চালু করতে পরে এখানে URL যোগ করা যাবে।',
     saveSettings: 'সেটিংস সেভ করুন',
     settingsSaved: 'স্টোর সেটিংস সফলভাবে সেভ হয়েছে',
+    accountSectionTitle: 'অ্যাকাউন্ট',
+    signedInAsLabel: 'লগইনকৃত অ্যাকাউন্ট',
 
     // Delivery Partner App
     activeDeliveries: 'চলমান ডেলিভারি',
@@ -325,13 +380,37 @@ export const translations = {
     paymentCashAtStore: 'Cash at Store',
     paymentOnline: 'Online Payment',
 
-    // Orders list
+    // Orders list & pricing breakdown
     searchOrders: 'Search order ID, customer, phone, or area...',
     noOrdersFound: 'No orders match the selected filters',
     itemsCount: 'items',
     call: 'Call',
     map: 'Map',
     callCustomerAria: 'Call customer',
+    pricingBreakdownTitle: 'Pricing Breakdown',
+    itemsSubtotalLabel: 'Items subtotal',
+    dealItemsLabel: 'Deal items',
+    discountLabel: 'Discount',
+    deliveryFeeLabel: 'Delivery fee',
+    totalLabel: 'Total',
+    dealTag: 'Deal',
+    freeLabel: 'Free',
+
+    // Invoice & Share
+    openInvoiceBtn: 'Invoice & Share',
+    invoiceTitle: 'Order Invoice / Receipt',
+    invoiceOrderLabel: 'Order ID',
+    invoiceDateLabel: 'Date & Time',
+    invoiceCustomerLabel: 'Customer',
+    invoiceFulfillmentLabel: 'Fulfillment',
+    invoicePaymentLabel: 'Payment',
+    invoiceItemCol: 'Item',
+    invoiceQtyCol: 'Qty',
+    invoiceAmountCol: 'Amount',
+    downloadReceiptPng: 'Save Receipt (PNG)',
+    shareReceiptBtn: 'Share Invoice',
+    receiptSharedMsg: 'Invoice shared successfully',
+    receiptCopiedFallback: 'Invoice text copied & PNG downloaded',
 
     // Order actions
     packOrder: 'Pack Order',
@@ -388,7 +467,7 @@ export const translations = {
     upi: 'UPI at Store',
     confirmHandover: 'Confirm Pickup & Payment',
 
-    // Products Tab
+    // Products Tab & Deal Badges
     addProduct: 'Add Product',
     editProduct: 'Edit Product',
     editShort: 'Edit',
@@ -408,14 +487,19 @@ export const translations = {
     delete: 'Delete',
     cancel: 'Cancel',
     save: 'Save',
+    dealBadge: 'Deal',
+    dealPausedBadge: 'Deal (Paused)',
+    zeroPriceWarningBadge: 'Price ₹0 (Needs fix)',
+    minCartUnlockShort: 'Min cart',
 
     // Product Form
-    prodNameBn: 'Product Name (Bengali) *',
-    prodNameEn: 'Product Name (English - optional)',
+    prodNameBn: 'Product Name (Bengali)',
+    prodNameEn: 'Product Name (English)',
+    prodNamesHint: 'Provide Bengali or English name (or both). If one is empty, the other is used as fallback.',
     prodCategory: 'Category *',
-    prodVariant: 'Variant / Pack Size * (e.g. 1 kg, 500 ml)',
-    prodVariantPlaceholder: '1 kg / 500 ml / 1 Packet',
-    prodPrice: 'MangalMart Price (₹) *',
+    prodVariant: 'Unit / Weight * (e.g. 1 kg, 500 g, 1 L, 1 pc)',
+    prodVariantPlaceholder: '1 kg / 500 g / 1 L / 1 pc',
+    prodPrice: 'Selling Price (₹) *',
     prodMrp: 'MRP (₹) *',
     prodStock: 'Stock Count *',
     prodBarcode: 'Barcode Number',
@@ -428,6 +512,22 @@ export const translations = {
     uploadingImage: 'Uploading...',
     imageUrlPlaceholder: 'Or paste image URL...',
     offLabel: 'OFF',
+    errNameRequired: 'Please enter a Bengali or English product name.',
+    errVariantRequired: 'Please enter a unit / weight (e.g. 1 kg, 500 g, 1 L, 1 pc).',
+    errNormalPriceZero: 'Selling price for regular products must be greater than ₹0. Enable "Deal item" for ₹0 / free gift items.',
+    warnPriceAboveMrp: 'Warning: Selling price is higher than MRP. Please double-check before saving.',
+
+    // Deal Item Setup
+    dealToggleLabel: 'Deal item (unlock at cart value)',
+    dealToggleSub: 'Special unlock offer or free gift when cart reaches minimum value',
+    dealActiveToggle: 'Deal active',
+    dealPriceLabel: 'Deal Price (₹) — 0 = Free gift',
+    dealMinCartLabel: 'Minimum Cart Value to Unlock (₹) *',
+    dealMaxQtyLabel: 'Max Qty Per Order',
+    dealStartsAtLabel: 'Start Date (optional)',
+    dealEndsAtLabel: 'End Date (optional)',
+    dealStockLimitLabel: 'Deal Stock Limit (optional)',
+    errDealInvalid: 'Deal price must be 0 or more and minimum cart value must be valid.',
 
     // Coupons & Categories
     couponsTitle: 'Coupon Codes',
@@ -467,19 +567,29 @@ export const translations = {
     noStaff: 'No delivery partners added yet',
 
     settingsTitle: 'Store Settings',
+    deliverySettingsHeading: 'Delivery & Store Hours Settings',
     storeName: 'Store Name',
     storeAddress: 'Store Address',
     storeMapsUrl: 'Google Maps URL',
     deliveryAreas: 'Delivery Areas',
     addAreaPlaceholder: 'Type neighborhood name and add...',
     addBtn: 'Add',
-    freeDeliveryMin: 'Free Delivery Min Order (₹)',
-    standardDeliveryCharge: 'Delivery Charge (₹)',
+    freeDeliveryMin: 'Free Delivery Min (₹) (Deal items excluded)',
+    standardDeliveryCharge: 'Delivery Fee (₹)',
+    minOrderValueLabel: 'Minimum Order Value (₹) (optional)',
+    openingTimeLabel: 'Store Opening Hour',
+    closingTimeLabel: 'Store Closing Hour',
+    storeStatusOverrideLabel: 'Manual Store Open / Closed Override',
+    overrideAuto: 'Auto (Follow Hours)',
+    overrideOpen: 'Force Open',
+    overrideClosed: 'Force Closed',
     cutoffHour: 'Same-Day Cutoff Hour (0–23)',
     appsScriptUrl: 'Google Apps Script URL (Optional)',
     appsScriptHelp: 'Optional — can be added later to enable automatic Gmail order alerts without modifying code.',
     saveSettings: 'Save Settings',
     settingsSaved: 'Store settings saved successfully',
+    accountSectionTitle: 'Account',
+    signedInAsLabel: 'Signed in as',
 
     // Delivery Partner App
     activeDeliveries: 'Active Deliveries',
@@ -533,7 +643,12 @@ export function getPaymentLabel(
   const raw = (paymentMethod || '').trim();
   const normalized = raw.toLowerCase();
 
-  if (!normalized || normalized === 'cash' || normalized === 'cod' || normalized === 'cash on delivery') {
+  if (
+    !normalized ||
+    normalized === 'cash' ||
+    normalized === 'cod' ||
+    normalized === 'cash on delivery'
+  ) {
     return t('paymentCash');
   }
   if (normalized.includes('upi') && normalized.includes('store')) {
@@ -545,7 +660,11 @@ export function getPaymentLabel(
   if (normalized.includes('upi')) {
     return t('paymentUpi');
   }
-  if (normalized.includes('online') || normalized.includes('prepaid') || normalized.includes('paid')) {
+  if (
+    normalized.includes('online') ||
+    normalized.includes('prepaid') ||
+    normalized.includes('paid')
+  ) {
     return t('paymentOnline');
   }
   return raw;

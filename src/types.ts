@@ -1,3 +1,5 @@
+export const APP_BUILD_TAG = 'DESK-DEAL-FIX-01';
+
 export type UserRole = 'admin' | 'delivery' | 'customer';
 
 export interface UserProfile {
@@ -11,15 +13,31 @@ export interface UserProfile {
 
 export type PackStatus = 'pending' | 'verified' | 'out_of_stock';
 
+export interface ProductDeal {
+  enabled: boolean;
+  type: 'unlock_item';
+  dealPrice: number;
+  minCartValue: number;
+  maxQtyPerOrder: number;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  stockLimit?: number | null;
+}
+
 export interface OrderItem {
   id: string;
   name: string;
+  nameEn?: string;
   variant?: string;
+  unit?: string;
   price: number;
   mrp?: number;
   qty: number;
   barcode?: string;
   isLoose?: boolean;
+  isDeal?: boolean;
+  dealType?: string;
+  deal?: Partial<ProductDeal>;
   packStatus?: PackStatus;
 }
 
@@ -49,11 +67,17 @@ export interface Order {
   timeSlot?: string;
   paymentMethod?: string;
   items: OrderItem[];
+  itemsSubtotal?: number;
+  regularSubtotal?: number;
+  dealItemsTotal?: number;
+  dealSubtotal?: number;
   subtotal: number;
+  deliveryFee?: number;
   deliveryCharge: number;
   discount: number;
   couponCode?: string;
   totalAmount: number;
+  total?: number;
   status: OrderStatus;
   deliveryPin?: string | number;
   assignedDeliveryUid?: string;
@@ -70,6 +94,7 @@ export interface Product {
   nameEn?: string;
   category: string;
   variant: string;
+  unit?: string;
   price: number;
   mrp: number;
   stock: number;
@@ -78,6 +103,7 @@ export interface Product {
   image: string;
   description: string;
   featured: boolean;
+  deal?: ProductDeal | null;
   updatedAt?: unknown;
 }
 
@@ -98,13 +124,22 @@ export interface Coupon {
   active: boolean;
 }
 
+export type StoreStatusOverride = 'auto' | 'open' | 'closed';
+
 export interface StoreSettings {
   storeName: string;
   storeAddress: string;
   storeMapsUrl: string;
   deliveryAreas: string[];
+  freeDeliveryMin: number;
   freeDeliveryMinOrder: number;
+  deliveryFee: number;
   deliveryCharge: number;
+  minOrderValue: number;
+  openingTime: string;
+  closingTime: string;
+  storeStatusOverride: StoreStatusOverride;
+  isStoreOpen: boolean;
   sameDayCutoffHour: number;
   appsScriptUrl: string;
 }
@@ -114,8 +149,15 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   storeAddress: '',
   storeMapsUrl: '',
   deliveryAreas: [],
+  freeDeliveryMin: 499,
   freeDeliveryMinOrder: 499,
+  deliveryFee: 25,
   deliveryCharge: 25,
+  minOrderValue: 0,
+  openingTime: '08:00',
+  closingTime: '21:00',
+  storeStatusOverride: 'auto',
+  isStoreOpen: true,
   sameDayCutoffHour: 18,
   appsScriptUrl: '',
 };
