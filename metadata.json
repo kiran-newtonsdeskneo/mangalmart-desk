@@ -1,0 +1,6 @@
+{
+  "name": "MangalMart Desk",
+  "description": "মঙ্গলমার্ট ডেস্ক — Real-time Store Admin & Delivery Partner Operations App for MangalMart.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
